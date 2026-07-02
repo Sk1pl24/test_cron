@@ -1,0 +1,48 @@
+---
+# create_test_cron.yml
+#
+# Альтернативный вариант решения через Ansible.
+# Создаёт /etc/cron.d/test_cron с заданием, которое каждые 5 минут
+# записывает время запуска в /tmp/runtime.txt
+#
+# Запуск: ansible-playbook -i localhost, -c local create_test_cron.yml --become
+
+- name: Настройка тестового cron-задания
+  hosts: all
+  become: true
+
+  tasks:
+    - name: Создать cron-задание в /etc/cron.d/test_cron
+      ansible.builtin.cron:
+        name: "test cron job - runtime logger"
+        cron_file: test_cron
+        user: root
+        minute: "*/5"
+        hour: "*"
+        day: "*"
+        month: "*"
+        weekday: "*"
+        job: "echo \"$(date '+\\%Y-\\%m-\\%d \\%H:\\%M:\\%S')\" >> /tmp/runtime.txt"
+
+    - name: Убедиться, что /etc/cron.d/test_cron имеет права 644
+      ansible.builtin.file:
+        path: /etc/cron.d/test_cron
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Создать /tmp/runtime.txt, если не существует
+      ansible.builtin.file:
+        path: /tmp/runtime.txt
+        state: touch
+        owner: root
+        group: root
+        mode: "0644"
+        modification_time: preserve
+        access_time: preserve
+
+    - name: Перезапустить службу cron/crond
+      ansible.builtin.service:
+        name: "{{ 'crond' if ansible_facts['os_family'] == 'RedHat' else 'cron' }}"
+        state: restarted
+        enabled: true
